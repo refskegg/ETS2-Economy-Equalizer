@@ -10,9 +10,9 @@
     <ApplicationIcon>app_icon.ico</ApplicationIcon>
 
     <!-- Version & Output EXE Name (AssemblyName automatically includes $(Version)) -->
-    <Version>1.0.2</Version>
-    <AssemblyVersion>1.0.2.0</AssemblyVersion>
-    <FileVersion>1.0.2.0</FileVersion>
+    <Version>1.1.0</Version>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <FileVersion>1.1.0.0</FileVersion>
     <AssemblyName>ETS2EE_v$(Version)</AssemblyName>
     <RootNamespace>ETS2_ModTool</RootNamespace>
     <Product>ETS2 Economy Equalizer</Product>
@@ -24,10 +24,11 @@
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <PublishReadyToRun>false</PublishReadyToRun>
 
     <!-- Force embedding of all managed DLLs and native libraries -->
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <IncludeAllContentForSelfExtract>false</IncludeAllContentForSelfExtract>
 
     <!-- Prevent separate satellite resource folders (de, fr, it...) in publish output -->
     <SatelliteResourceLanguages>en-US</SatelliteResourceLanguages>
@@ -35,12 +36,23 @@
     <!-- Do not generate external .pdb symbol files -->
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
+
+    <!-- Safe size reductions for WPF Single-File -->
+    <DebuggerSupport>false</DebuggerSupport>
+    <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+    <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+
+    <!-- Exclude unpacked reference, build output, and tool folders from project items -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);def\**;publish\**;Tools\**</DefaultItemExcludes>
   </PropertyGroup>
 
-  <!-- Embed Templates and Presets as internal resources -->
+  <!-- Embed Templates, Presets, and Data as internal resources -->
   <ItemGroup>
     <EmbeddedResource Include="Templates\**\*" />
     <EmbeddedResource Include="Presets\**\*" />
+    <EmbeddedResource Include="Data\**\*" />
   </ItemGroup>
 
 </Project>

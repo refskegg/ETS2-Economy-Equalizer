@@ -44,43 +44,6 @@ namespace ETS2_ModTool
         [TypeConverter(typeof(ExpandableObjectConverter))]
         public AdrSkillSettings ADR { get; set; } = new AdrSkillSettings();
 
-        // --- ETS2 1.62+ Bus / Coaches DLC Skills (3 ranks each) ---
-        [Category("Fähigkeiten (skill_data.sii)")]
-        [DisplayName("🚌 7. Bus-DLC: Lange Schicht (Long Duty)")]
-        [Description("Schaltet Buslinien mit mehr Haltestellen frei und erhöht XP sowie Ticketeinnahmen (3 Ränge).")]
-        [TypeConverter(typeof(ExpandableObjectConverter))]
-        public BusLongDutySkillSettings BusLongDuty { get; set; } = new BusLongDutySkillSettings();
-
-        [Category("Fähigkeiten (skill_data.sii)")]
-        [DisplayName("🚌 8. Bus-DLC: Straffer Fahrplan (Tight Schedule)")]
-        [Description("Schaltet anspruchsvollere Busfahrpläne mit kürzeren Fahrzeiten und höherem XP-Bonus frei (3 Ränge).")]
-        [TypeConverter(typeof(ExpandableObjectConverter))]
-        public BusTightScheduleSkillSettings BusTightSchedule { get; set; } = new BusTightScheduleSkillSettings();
-
-        [Category("Fähigkeiten (skill_data.sii)")]
-        [DisplayName("🚌 9. Bus-DLC: Fahrgast-Toleranz (Satisfaction Decrease)")]
-        [Description("Verringert den Zufriedenheitsverlust der Fahrgäste bei Fahrfehlern und erhöht den Ticketumsatz (3 Ränge).")]
-        [TypeConverter(typeof(ExpandableObjectConverter))]
-        public BusSatisfactionDecreaseSkillSettings BusSatisfactionDecrease { get; set; } = new BusSatisfactionDecreaseSkillSettings();
-
-        [Category("Fähigkeiten (skill_data.sii)")]
-        [DisplayName("🚌 10. Bus-DLC: Sanfte Fahrweise (Low Acceleration)")]
-        [Description("Senkt die Empfindlichkeit der Fahrgäste gegenüber starkem Bremsen/Beschleunigen und gewährt XP- & Umsatzboni (3 Ränge).")]
-        [TypeConverter(typeof(ExpandableObjectConverter))]
-        public BusLowAccelerationSkillSettings BusLowAcceleration { get; set; } = new BusLowAccelerationSkillSettings();
-
-        [Category("Fähigkeiten (skill_data.sii)")]
-        [DisplayName("🚌 11. Bus-DLC: Fahrgast-Begeisterung (Satisfaction Increase)")]
-        [Description("Verstärkt den positiven Zufriedenheitsgewinn der Passagiere während einer angenehmen Busfahrt (3 Ränge).")]
-        [TypeConverter(typeof(ExpandableObjectConverter))]
-        public BusSatisfactionIncreaseSkillSettings BusSatisfactionIncrease { get; set; } = new BusSatisfactionIncreaseSkillSettings();
-
-        [Category("Fähigkeiten (skill_data.sii)")]
-        [DisplayName("🚌 12. Bus-DLC: Sparsame Bus-Fahrweise (Bus Eco Driving)")]
-        [Description("Senkt den Treibstoffverbrauch beim Fahren von Reisebussen je freigeschaltetem Rang (3 Ränge).")]
-        [TypeConverter(typeof(ExpandableObjectConverter))]
-        public BusEcoDrivingSkillSettings BusEcoDriving { get; set; } = new BusEcoDrivingSkillSettings();
-
         public void Import(string content)
         {
             // 1. Long Distance
@@ -107,25 +70,6 @@ namespace ETS2_ModTool
 
             // 6. ADR
             ImportRankArray(content, @"\.skills\.adr\.xp", "percentage_increase_per_rank", ADR.Xp);
-
-            // 7–12. Bus Skills (3 Ranks)
-            ImportBusRankArray(content, @"\.skills\.long_duty\.xp", "percentage_increase_per_rank", BusLongDuty.Xp);
-            ImportBusRankArray(content, @"\.skills\.long_duty\.revenue", "percentage_increase_per_rank", BusLongDuty.Revenue);
-            ImportBusRankArray(content, @"\.skills\.long_duty\.distances", "max_stops_per_rank", BusLongDuty.MaxStops);
-
-            ImportBusRankArray(content, @"\.skills\.tight_sched\.xp", "percentage_increase_per_rank", BusTightSchedule.Xp);
-            ImportBusRankArray(content, @"\.skills\.tight_sched\.less_time", "percentage_decrease_per_rank", BusTightSchedule.LessTime);
-
-            ImportBusRankArray(content, @"\.skills\.sat_decrease\.revenue", "percentage_increase_per_rank", BusSatisfactionDecrease.Revenue);
-            ImportBusRankArray(content, @"\.skills\.sat_decrease\.neg_satis", "percentage_increase_per_rank", BusSatisfactionDecrease.NegativeSatisfactionReduction);
-
-            ImportBusRankArray(content, @"\.skills\.low_accel\.xp", "percentage_increase_per_rank", BusLowAcceleration.Xp);
-            ImportBusRankArray(content, @"\.skills\.low_accel\.revenue", "percentage_increase_per_rank", BusLowAcceleration.Revenue);
-            ImportBusRankArray(content, @"\.skills\.low_accel\.sensitivity", "percentage_decrease_per_rank", BusLowAcceleration.SensitivityDecrease);
-
-            ImportBusRankArray(content, @"\.skills\.sat_increase\.pos_satis", "percentage_increase_per_rank", BusSatisfactionIncrease.PositiveSatisfactionIncrease);
-
-            ImportBusRankArray(content, @"\.skills\.bus_eco\.saved", "percentage_decrease_per_rank", BusEcoDriving.Saved);
         }
 
         public void Export(ref string content)
@@ -154,25 +98,15 @@ namespace ETS2_ModTool
 
             // 6. ADR
             ExportRankArray(ref content, @"\.skills\.adr\.xp", "percentage_increase_per_rank", ADR.Xp);
+        }
 
-            // 7–12. Bus Skills (3 Ranks)
-            ExportBusRankArray(ref content, @"\.skills\.long_duty\.xp", "percentage_increase_per_rank", BusLongDuty.Xp);
-            ExportBusRankArray(ref content, @"\.skills\.long_duty\.revenue", "percentage_increase_per_rank", BusLongDuty.Revenue);
-            ExportBusRankArray(ref content, @"\.skills\.long_duty\.distances", "max_stops_per_rank", BusLongDuty.MaxStops);
+        private static readonly Regex ValidSiiNumberRegex = new Regex(@"^-?\d+(\.\d+)?([eE][+-]?\d+)?$", RegexOptions.Compiled);
 
-            ExportBusRankArray(ref content, @"\.skills\.tight_sched\.xp", "percentage_increase_per_rank", BusTightSchedule.Xp);
-            ExportBusRankArray(ref content, @"\.skills\.tight_sched\.less_time", "percentage_decrease_per_rank", BusTightSchedule.LessTime);
-
-            ExportBusRankArray(ref content, @"\.skills\.sat_decrease\.revenue", "percentage_increase_per_rank", BusSatisfactionDecrease.Revenue);
-            ExportBusRankArray(ref content, @"\.skills\.sat_decrease\.neg_satis", "percentage_increase_per_rank", BusSatisfactionDecrease.NegativeSatisfactionReduction);
-
-            ExportBusRankArray(ref content, @"\.skills\.low_accel\.xp", "percentage_increase_per_rank", BusLowAcceleration.Xp);
-            ExportBusRankArray(ref content, @"\.skills\.low_accel\.revenue", "percentage_increase_per_rank", BusLowAcceleration.Revenue);
-            ExportBusRankArray(ref content, @"\.skills\.low_accel\.sensitivity", "percentage_decrease_per_rank", BusLowAcceleration.SensitivityDecrease);
-
-            ExportBusRankArray(ref content, @"\.skills\.sat_increase\.pos_satis", "percentage_increase_per_rank", BusSatisfactionIncrease.PositiveSatisfactionIncrease);
-
-            ExportBusRankArray(ref content, @"\.skills\.bus_eco\.saved", "percentage_decrease_per_rank", BusEcoDriving.Saved);
+        private static string? NormalizeNumericValue(string? val)
+        {
+            if (string.IsNullOrWhiteSpace(val)) return null;
+            string normalized = val.Trim().Replace(',', '.');
+            return ValidSiiNumberRegex.IsMatch(normalized) ? normalized : null;
         }
 
         private void ImportRankArray(string content, string blockPattern, string propertyName, SkillRankValues target)
@@ -216,59 +150,23 @@ namespace ETS2_ModTool
             // Remove existing array lines for this attribute completely
             string cleaned = Regex.Replace(inner, $@"[ \t]*{propertyName}\[\]:[^\r\n]*(\r?\n)?", "");
 
+            string r1 = NormalizeNumericValue(values.Rank1) ?? "0.0";
+            string r2 = NormalizeNumericValue(values.Rank2) ?? "0.0";
+            string r3 = NormalizeNumericValue(values.Rank3) ?? "0.0";
+            string r4 = NormalizeNumericValue(values.Rank4) ?? "0.0";
+            string r5 = NormalizeNumericValue(values.Rank5) ?? "0.0";
+            string r6 = NormalizeNumericValue(values.Rank6) ?? "0.0";
+
             // Format and indent all 6 rank lines cleanly
             string newEntries =
-                $"\n\t{propertyName}[]: {values.Rank1}" +
-                $"\n\t{propertyName}[]: {values.Rank2}" +
-                $"\n\t{propertyName}[]: {values.Rank3}" +
-                $"\n\t{propertyName}[]: {values.Rank4}" +
-                $"\n\t{propertyName}[]: {values.Rank5}" +
-                $"\n\t{propertyName}[]: {values.Rank6}\n";
+                $"\n\t{propertyName}[]: {r1}" +
+                $"\n\t{propertyName}[]: {r2}" +
+                $"\n\t{propertyName}[]: {r3}" +
+                $"\n\t{propertyName}[]: {r4}" +
+                $"\n\t{propertyName}[]: {r5}" +
+                $"\n\t{propertyName}[]: {r6}\n";
 
             // Replace block including closing brace '}' at the exact index position
-            string replacement = header + cleaned.TrimEnd() + newEntries + "}";
-            content = content.Substring(0, match.Index) + replacement + content.Substring(match.Index + match.Length);
-        }
-
-        private void ImportBusRankArray(string content, string blockPattern, string propertyName, BusSkillRankValues target)
-        {
-            Match blockMatch = new Regex($@"{blockPattern}[^}}]*?\{{(?<inner>[^}}]+)\}}").Match(content);
-            if (!blockMatch.Success) return;
-
-            string blockBody = blockMatch.Groups["inner"].Value;
-            MatchCollection matches = new Regex($@"{propertyName}\[\]:\s*(?<value>[0-9eE.-]+)").Matches(blockBody);
-
-            if (matches.Count == 1)
-            {
-                string singleVal = matches[0].Groups["value"].Value;
-                target.Rank1 = singleVal;
-                target.Rank2 = singleVal;
-                target.Rank3 = singleVal;
-            }
-            else if (matches.Count >= 3)
-            {
-                target.Rank1 = matches[0].Groups["value"].Value;
-                target.Rank2 = matches[1].Groups["value"].Value;
-                target.Rank3 = matches[2].Groups["value"].Value;
-            }
-        }
-
-        private void ExportBusRankArray(ref string content, string blockPattern, string propertyName, BusSkillRankValues values)
-        {
-            Regex blockRegex = new Regex($@"(?<header>{blockPattern}[^}}]*?\{{)(?<inner>[^}}]+)\}}");
-            Match match = blockRegex.Match(content);
-            if (!match.Success) return;
-
-            string header = match.Groups["header"].Value;
-            string inner = match.Groups["inner"].Value;
-
-            string cleaned = Regex.Replace(inner, $@"[ \t]*{propertyName}\[\]:[^\r\n]*(\r?\n)?", "");
-
-            string newEntries =
-                $"\n\t{propertyName}[]: {values.Rank1}" +
-                $"\n\t{propertyName}[]: {values.Rank2}" +
-                $"\n\t{propertyName}[]: {values.Rank3}\n";
-
             string replacement = header + cleaned.TrimEnd() + newEntries + "}";
             content = content.Substring(0, match.Index) + replacement + content.Substring(match.Index + match.Length);
         }
@@ -402,107 +300,5 @@ namespace ETS2_ModTool
         [Description("Standard: 0.21 (+21%) | Zusätzlicher XP-Bonus beim Transport von Gefahrgut (Klassen: Explosiv, Gase, Brennbare Flüssigkeiten, Feststoffe, Giftig, Ätzend).")]
         [TypeConverter(typeof(ExpandableObjectConverter))]
         public SkillRankValues Xp { get; set; } = new SkillRankValues("0.21");
-    }
-
-    // --- 3-rank value class for the new ETS2 1.62+ Bus skills ---
-    public class BusSkillRankValues
-    {
-        [DisplayName("Rang 1")]
-        public string Rank1 { get; set; } = "0.0";
-
-        [DisplayName("Rang 2")]
-        public string Rank2 { get; set; } = "0.0";
-
-        [DisplayName("Rang 3")]
-        public string Rank3 { get; set; } = "0.0";
-
-        public BusSkillRankValues()
-        {
-        }
-
-        public BusSkillRankValues(string r1, string r2, string r3)
-        {
-            Rank1 = r1;
-            Rank2 = r2;
-            Rank3 = r3;
-        }
-    }
-
-    public class BusLongDutySkillSettings
-    {
-        [DisplayName("XP-Bonus je Rang")]
-        [Description("Standard: 0.05 bis 0.15 (+5% bis +15%) | Zusätzlicher XP-Bonus für lange Buslinien mit mehreren Zwischenstopps auf Rang 1 bis 3.")]
-        [TypeConverter(typeof(ExpandableObjectConverter))]
-        public BusSkillRankValues Xp { get; set; } = new BusSkillRankValues("0.05", "0.10", "0.15");
-
-        [DisplayName("Umsatz-Bonus (Revenue) je Rang")]
-        [Description("Standard: 0.05 bis 0.15 (+5% bis +15%) | Zusätzlicher Einnahmen-Bonus für lange Buslinien je freigeschaltetem Rang.")]
-        [TypeConverter(typeof(ExpandableObjectConverter))]
-        public BusSkillRankValues Revenue { get; set; } = new BusSkillRankValues("0.05", "0.10", "0.15");
-
-        [DisplayName("Max. Haltestellen pro Linie je Rang")]
-        [Description("Standard: 4, 6, 8 Stopps | Maximale Anzahl an Haltestellen einer Buslinie, die auf dem jeweiligen Rang freigeschaltet wird.")]
-        [TypeConverter(typeof(ExpandableObjectConverter))]
-        public BusSkillRankValues MaxStops { get; set; } = new BusSkillRankValues("4", "6", "8");
-    }
-
-    public class BusTightScheduleSkillSettings
-    {
-        [DisplayName("XP-Bonus je Rang")]
-        [Description("Standard: 0.10, 0.20, 0.40 (+10% bis +40%) | Zusätzlicher XP-Bonus für das Einhalten besonders straffer Busfahrpläne.")]
-        [TypeConverter(typeof(ExpandableObjectConverter))]
-        public BusSkillRankValues Xp { get; set; } = new BusSkillRankValues("0.1", "0.2", "0.4");
-
-        [DisplayName("Fahrzeit-Verkürzung je Rang")]
-        [Description("Standard: 0.05, 0.10, 0.15 (-5% bis -15%) | Um welchen Prozentsatz das vorgegebene Zeitfenster des Fahrplans je Rang knapper bemessen ist.")]
-        [TypeConverter(typeof(ExpandableObjectConverter))]
-        public BusSkillRankValues LessTime { get; set; } = new BusSkillRankValues("0.05", "0.1", "0.15");
-    }
-
-    public class BusSatisfactionDecreaseSkillSettings
-    {
-        [DisplayName("Umsatz-Bonus (Revenue) je Rang")]
-        [Description("Standard: 0.10, 0.20, 0.30 (+10% bis +30%) | Zusätzlicher Einnahmen-Bonus für Busfahrten mit anspruchsvollen Passagieren.")]
-        [TypeConverter(typeof(ExpandableObjectConverter))]
-        public BusSkillRankValues Revenue { get; set; } = new BusSkillRankValues("0.1", "0.2", "0.3");
-
-        [DisplayName("Reduzierung von Unzufriedenheit je Rang")]
-        [Description("Standard: 0.20, 0.40, 0.60 (-20% bis -60%) | Dämpft den Abzug bei der Fahrgastzufriedenheit (z. B. bei Verspätungen oder kleineren Fehlern).")]
-        [TypeConverter(typeof(ExpandableObjectConverter))]
-        public BusSkillRankValues NegativeSatisfactionReduction { get; set; } = new BusSkillRankValues("0.2", "0.4", "0.6");
-    }
-
-    public class BusLowAccelerationSkillSettings
-    {
-        [DisplayName("XP-Bonus je Rang")]
-        [Description("Standard: 0.05, 0.10, 0.15 (+5% bis +15%) | Zusätzlicher XP-Bonus für besonders sanftes und gleichmäßiges Fahren.")]
-        [TypeConverter(typeof(ExpandableObjectConverter))]
-        public BusSkillRankValues Xp { get; set; } = new BusSkillRankValues("0.05", "0.10", "0.15");
-
-        [DisplayName("Umsatz-Bonus (Revenue) je Rang")]
-        [Description("Standard: 0.05, 0.10, 0.15 (+5% bis +15%) | Zusätzlicher Vergütungsbonus für sanften Fahrstil ohne ruckartiges Bremsen.")]
-        [TypeConverter(typeof(ExpandableObjectConverter))]
-        public BusSkillRankValues Revenue { get; set; } = new BusSkillRankValues("0.05", "0.10", "0.15");
-
-        [DisplayName("Reduzierte G-Kraft-Empfindlichkeit je Rang")]
-        [Description("Standard: 0.10, 0.20, 0.30 (-10% bis -30%) | Verringert, wie stark Passagiere auf starkes Bremsen, Beschleunigen oder enge Kurven reagieren.")]
-        [TypeConverter(typeof(ExpandableObjectConverter))]
-        public BusSkillRankValues SensitivityDecrease { get; set; } = new BusSkillRankValues("0.1", "0.2", "0.3");
-    }
-
-    public class BusSatisfactionIncreaseSkillSettings
-    {
-        [DisplayName("Steigerung positiver Zufriedenheit je Rang")]
-        [Description("Standard: 0.10, 0.20, 0.30 (+10% bis +30%) | Erhöht den positiven Zufriedenheitsgewinn der Fahrgäste während einer angenehmen Fahrt.")]
-        [TypeConverter(typeof(ExpandableObjectConverter))]
-        public BusSkillRankValues PositiveSatisfactionIncrease { get; set; } = new BusSkillRankValues("0.1", "0.2", "0.3");
-    }
-
-    public class BusEcoDrivingSkillSettings
-    {
-        [DisplayName("Bus-Spritersparnis je Rang")]
-        [Description("Standard: 0.10, 0.20, 0.30 (10% bis 30%) | Prozentuale Treibstoffersparnis beim Fahren von Reisebussen auf Rang 1 bis 3.")]
-        [TypeConverter(typeof(ExpandableObjectConverter))]
-        public BusSkillRankValues Saved { get; set; } = new BusSkillRankValues("0.10", "0.20", "0.30");
     }
 }

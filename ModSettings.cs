@@ -34,9 +34,9 @@ namespace ETS2_ModTool
         [TypeConverter(typeof(ExpandableObjectConverter))]
         public ServiceSettings Service { get; set; } = new ServiceSettings();
 
-        [Category("6. Fähigkeiten")]
-        [DisplayName("Fähigkeiten-Einstellungen")]
-        [Description("XP-, Umsatzboni und Distanzen für Fahrer-Fähigkeiten pro Rang.")]
+        [Category("6. LKW-Fähigkeiten")]
+        [DisplayName("LKW-Fähigkeiten (Skills)")]
+        [Description("XP-, Umsatzboni und Distanzen für LKW-Fahrer-Fähigkeiten pro Rang.")]
         [TypeConverter(typeof(ExpandableObjectConverter))]
         public SkillSettings Skills { get; set; } = new SkillSettings();
 
@@ -51,5 +51,17 @@ namespace ETS2_ModTool
         [Description("Generierungszeiten, Kilometerstände, Dauerschäden und Preisfaktoren.")]
         [TypeConverter(typeof(ExpandableObjectConverter))]
         public UsedVehicleSettings UsedVehicles { get; set; } = new UsedVehicleSettings();
+
+        [Category("9. Coaches DLC (Bus)")]
+        [DisplayName("Coaches DLC (Bus Economy)")]
+        [Description("Bus-Linien, Fahrpläne, Fahrgast-Zufriedenheit, G-Kräfte, Bus-Level-XP und alle 6 Bus-Skills (ETS2 1.62+).")]
+        [TypeConverter(typeof(ExpandableObjectConverter))]
+        public CoachesSettings Coaches { get; set; } = new CoachesSettings();
+
+        [Category("10. Fähren & Züge")]
+        [DisplayName("Fähren- & Zug-Manager")]
+        [Description("Globale und individuelle Überfahrtspreise sowie Fahrzeiten für Vanilla- und Mod-Verbindungen.")]
+        [TypeConverter(typeof(ExpandableObjectConverter))]
+        public FerrySettings Ferries { get; set; } = new FerrySettings();
     }
 }

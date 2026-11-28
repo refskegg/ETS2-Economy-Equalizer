@@ -5,10 +5,14 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using ETS2_ModTool.Controls;
 using Microsoft.Win32;
 
 namespace ETS2_ModTool
@@ -23,6 +27,11 @@ namespace ETS2_ModTool
         private bool isInitializing = true;
         private bool isUpdatingPresetCombo = false;
         private bool expandAllInfos = false;
+        private FerryManagerControl? ferryManagerControl;
+        private string currentVersionString = "1.1.0";
+        private string? availableUpdateVersion = null;
+        private string? availableUpdateUrl = null;
+        private readonly CancellationTokenSource _shutdownCts = new();
 
         public MainWindow()
         {
@@ -35,6 +44,101 @@ namespace ETS2_ModTool
             isInitializing = false;
             ApplyLanguageToStaticUI();
             RebuildDashboard();
+
+            Loaded += MainWindow_Loaded;
+            Closed += (_, _) => _shutdownCts.Cancel();
+        }
+
+        private void MainWindow_Loaded(object sender, RoutedEventArgs e)
+        {
+            _ = RunInitialFerryScanAsync(_shutdownCts.Token);
+
+            if (UpdateCheckerService.EnableUpdateCheck)
+            {
+                _ = CheckForUpdatesOnStartupAsync(_shutdownCts.Token);
+            }
+        }
+
+        private async Task RunInitialFerryScanAsync(CancellationToken ct)
+        {
+            try
+            {
+                string modPath = currentSettings.Ferries.ModFolderPath;
+                FerryScanResult result = await Task.Run(() => FerryScannerService.ScanAllToResult(modPath), ct);
+                if (ct.IsCancellationRequested || !IsLoaded) return;
+
+                currentSettings.Ferries.ApplyScanResult(result);
+                ferryManagerControl?.RefreshFromModel();
+                if (activeCategoryKey == "ALL" || activeCategoryKey == nameof(ModSettings.Ferries))
+                    RebuildDashboard();
+            }
+            catch
+            {
+                // Keep app usable even if background scan encounters unexpected IO issues or cancellation
+            }
+        }
+
+        private async Task CheckForUpdatesOnStartupAsync(CancellationToken ct)
+        {
+            try
+            {
+                UpdateCheckResult? result = await UpdateCheckerService.CheckForUpdateAsync(currentVersionString, ct);
+                if (ct.IsCancellationRequested || !IsLoaded) return;
+                if (result != null && result.IsUpdateAvailable)
+                {
+                    ActivateUpdateButtonAnimation(result.LatestVersionTag, result.ReleaseUrl);
+                }
+            }
+            catch
+            {
+                // Silent failure on network/rate-limit/cancellation
+            }
+        }
+
+        private void ActivateUpdateButtonAnimation(string latestTag, string releaseUrl)
+        {
+            availableUpdateVersion = latestTag;
+            availableUpdateUrl = releaseUrl;
+            UpdateGitHubButtonVisuals();
+
+            var pulseBrush = new SolidColorBrush(Color.FromRgb(66, 48, 16));
+            btnCheckUpdates.Background = pulseBrush;
+            btnCheckUpdates.BorderBrush = new SolidColorBrush(Color.FromRgb(245, 158, 11));
+            btnCheckUpdates.Foreground = Brushes.White;
+            btnCheckUpdates.FontWeight = FontWeights.Bold;
+
+            var pulseAnimation = new ColorAnimation
+            {
+                From = Color.FromRgb(55, 42, 16),
+                To = Color.FromRgb(217, 119, 6),
+                Duration = TimeSpan.FromSeconds(1.1),
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+            };
+            pulseBrush.BeginAnimation(SolidColorBrush.ColorProperty, pulseAnimation);
+        }
+
+        private void UpdateGitHubButtonVisuals()
+        {
+            if (btnCheckUpdates == null) return;
+
+            if (!string.IsNullOrWhiteSpace(availableUpdateVersion))
+            {
+                btnCheckUpdates.Content = LocalizationManager.T(
+                    $"✨ Update verfügbar ({availableUpdateVersion})",
+                    $"✨ Update available ({availableUpdateVersion})");
+                btnCheckUpdates.ToolTip = LocalizationManager.T(
+                    $"Neue Version {availableUpdateVersion} auf GitHub verfügbar! Klicken zum Öffnen der Releases-Seite.",
+                    $"New version {availableUpdateVersion} available on GitHub! Click to open the Releases page.");
+            }
+            else
+            {
+                btnCheckUpdates.Content = LocalizationManager.T("↗ GitHub / Updates", "↗ GitHub / Updates");
+                btnCheckUpdates.ToolTip = LocalizationManager.T(
+                    "Öffnet die GitHub-Releases-Seite im Browser, um nach neuen Versionen zu suchen",
+                    "Opens the GitHub Releases page in your browser to check for updates");
+            }
         }
 
         private void ApplyVersionInfo()
@@ -42,12 +146,13 @@ namespace ETS2_ModTool
             string rawVersion = Assembly.GetExecutingAssembly()
                 .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
                 ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)
-                ?? "1.0.2";
+                ?? "1.1.0";
 
             int plusIdx = rawVersion.IndexOf('+');
             if (plusIdx > 0)
                 rawVersion = rawVersion.Substring(0, plusIdx);
 
+            currentVersionString = rawVersion;
             Title = $"ETS2 Economy Equalizer v{rawVersion}";
             if (txtVersionBadge != null) txtVersionBadge.Text = $"v{rawVersion}";
             if (txtVersionFooter != null) txtVersionFooter.Text = $"Version {rawVersion}";
@@ -92,9 +197,18 @@ namespace ETS2_ModTool
             navEconomy.Content = LocalizationManager.T("📈  3. Wirtschaft & Fracht", "📈  3. Economy & Cargo");
             navPolice.Content = LocalizationManager.T("🚓  4. Polizei & Bußgelder", "🚓  4. Police & Fines");
             navService.Content = LocalizationManager.T("🔧  5. Werkstatt & Service", "🔧  5. Service & Restoration");
-            navSkills.Content = LocalizationManager.T("⭐  6. Fähigkeiten (Skills)", "⭐  6. Driver Skills");
+            navSkills.Content = LocalizationManager.T("⭐  6. LKW-Fähigkeiten", "⭐  6. Truck Skills");
             navEvents.Content = LocalizationManager.T("🔓  7. Events & Freischaltung", "🔓  7. Events & Unlocks");
             navUsed.Content = LocalizationManager.T("🚛  8. Gebrauchtfahrzeuge", "🚛  8. Used Truck Market");
+            navCoaches.Content = LocalizationManager.T("🚌  9. Coaches DLC (Bus)", "🚌  9. Coaches DLC (Bus)");
+            navFerries.Content = LocalizationManager.T("⛴️  10. Fähren & Züge", "⛴️  10. Ferries & Trains");
+
+            btnResetCategory.Content = LocalizationManager.T("↺ Bereich zurücksetzen", "↺ Reset Section");
+            btnResetCategory.ToolTip = LocalizationManager.T(
+                "Setzt nur die aktuell ausgewählte Kategorie auf den 1.62-Standard zurück",
+                "Resets only the currently selected category back to 1.62 defaults");
+
+            ferryManagerControl?.ApplyLanguage();
 
             // Header & Search Bar
             UpdateHeaderTexts(activeCategoryKey);
@@ -131,10 +245,7 @@ namespace ETS2_ModTool
                 "Mod-Paket an einem beliebigen Ort speichern",
                 "Save the .scs mod package to any location");
 
-            btnCheckUpdates.Content = LocalizationManager.T("↗ GitHub / Updates", "↗ GitHub / Updates");
-            btnCheckUpdates.ToolTip = LocalizationManager.T(
-                "Öffnet die GitHub-Releases-Seite im Browser, um nach neuen Versionen zu suchen",
-                "Opens the GitHub Releases page in your browser to check for updates");
+            UpdateGitHubButtonVisuals();
 
             SetStatus(LocalizationManager.T("Bereit.", "Ready."));
         }
@@ -206,10 +317,10 @@ namespace ETS2_ModTool
                         "Costs for complete truck and trailer restoration (service_data.sii).");
                     break;
                 case "Skills":
-                    txtCategoryTitle.Text = LocalizationManager.T("6. Fähigkeiten (Skills)", "6. Driver Skills");
+                    txtCategoryTitle.Text = LocalizationManager.T("6. LKW-Fähigkeiten (Skills)", "6. Truck Driver Skills");
                     txtCategorySubtitle.Text = LocalizationManager.T(
-                        "XP-Boni, Umsatzsteigerungen und Distanzen je Fähigkeit und Rang (skill_data.sii).",
-                        "XP bonuses, revenue increases and distances per skill and rank (skill_data.sii).");
+                        "XP-Boni, Umsatzsteigerungen und Distanzen je LKW-Fähigkeit und Rang (skill_data.sii).",
+                        "XP bonuses, revenue increases and distances per truck skill and rank (skill_data.sii).");
                     break;
                 case "SpecialEvents":
                     txtCategoryTitle.Text = LocalizationManager.T("7. Events & Freischaltungen", "7. Events & Unlocks");
@@ -223,6 +334,27 @@ namespace ETS2_ModTool
                         "Angebotsgenerierung, Kilometerstände, Verschleiß und Preisfaktoren (used_vehicle_config.sii).",
                         "Offer generation, mileage limits, wear and price factors (used_vehicle_config.sii).");
                     break;
+                case "Coaches":
+                    txtCategoryTitle.Text = LocalizationManager.T("9. Coaches DLC (Bus Economy)", "9. Coaches DLC (Bus Economy)");
+                    txtCategorySubtitle.Text = LocalizationManager.T(
+                        "Bus-Linien, Fahrpläne, Fahrgast-Zufriedenheit, G-Kräfte, Bus-XP und Bus-Skills (bus_economy_data.sii, bus_economy_data_xp.sii, skill_data.sii).",
+                        "Bus routes, timetables, passenger satisfaction, G-forces, bus XP and bus skills (bus_economy_data.sii, bus_economy_data_xp.sii, skill_data.sii).");
+                    break;
+                case "Ferries":
+                    txtCategoryTitle.Text = LocalizationManager.T("10. Fähren- & Zug-Manager", "10. Ferry & Train Manager");
+                    txtCategorySubtitle.Text = LocalizationManager.T(
+                        "Globale und individuelle Überfahrtspreise sowie Fahrzeiten für Vanilla- und Mod-Verbindungen (def/ferry/connection/*).",
+                        "Global and per-route crossing prices and travel times for Vanilla and Mod connections (def/ferry/connection/*).");
+                    break;
+            }
+
+            if (btnResetCategory != null)
+                btnResetCategory.Visibility = key == "ALL" ? Visibility.Collapsed : Visibility.Visible;
+
+            if (btnToggleAllInfos != null)
+            {
+                bool isFerryOnly = key == "Ferries" && string.IsNullOrWhiteSpace(txtSearch?.Text);
+                btnToggleAllInfos.Visibility = isFerryOnly ? Visibility.Collapsed : Visibility.Visible;
             }
         }
 
@@ -235,6 +367,132 @@ namespace ETS2_ModTool
             btnClearSearch.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
 
             RebuildDashboard();
+        }
+
+        private void EnsureFerryManagerControl()
+        {
+            if (ferryManagerControl != null) return;
+            ferryManagerControl = new FerryManagerControl();
+            ferryManagerControl.OnFerrySettingsModified += () => ClearPresetSelection();
+            ferryManagerControl.OnStatusMessage += msg => SetStatus(msg);
+        }
+
+        private UIElement BuildFerryOverviewSection(string topDisplayName, string topDesc)
+        {
+            StackPanel sectionPanel = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
+
+            Border sectionHeader = new Border
+            {
+                Margin = new Thickness(0, 8, 0, 12),
+                Padding = new Thickness(12, 8, 12, 8),
+                Background = new SolidColorBrush(Color.FromRgb(22, 25, 34)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(245, 158, 11)),
+                BorderThickness = new Thickness(3, 0, 0, 0),
+                CornerRadius = new CornerRadius(4)
+            };
+
+            StackPanel headerTextStack = new StackPanel();
+            headerTextStack.Children.Add(new TextBlock
+            {
+                Text = topDisplayName,
+                FontSize = 16,
+                FontWeight = FontWeights.Bold,
+                Foreground = Brushes.White
+            });
+            if (!string.IsNullOrWhiteSpace(topDesc))
+            {
+                headerTextStack.Children.Add(new TextBlock
+                {
+                    Text = topDesc,
+                    FontSize = 12,
+                    Foreground = new SolidColorBrush(Color.FromRgb(156, 163, 175)),
+                    Margin = new Thickness(0, 2, 0, 0)
+                });
+            }
+            sectionHeader.Child = headerTextStack;
+            sectionPanel.Children.Add(sectionHeader);
+
+            Border card = CreateCardBorder();
+            card.Padding = new Thickness(18, 14, 18, 14);
+            Grid row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var f = currentSettings.Ferries;
+            string pSign = f.GlobalPricePercent > 0 ? "+" : "";
+            string tSign = f.GlobalTimePercent > 0 ? "+" : "";
+            string statusLine = LocalizationManager.T(
+                $"Preis: {pSign}{f.GlobalPricePercent} %  |  Zeit: {tSign}{f.GlobalTimePercent} %  |  {f.Overrides.Count} Einzel-Overrides  ({f.Connections.Count} Routen geladen)",
+                $"Price: {pSign}{f.GlobalPricePercent}%  |  Time: {tSign}{f.GlobalTimePercent}%  |  {f.Overrides.Count} Overrides  ({f.Connections.Count} routes loaded)");
+
+            TextBlock infoText = new TextBlock
+            {
+                Text = statusLine,
+                FontSize = 13,
+                Foreground = new SolidColorBrush(Color.FromRgb(229, 231, 235)),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            StackPanel btnPanel = new StackPanel { Orientation = Orientation.Horizontal };
+            Button resetBtn = new Button
+            {
+                Content = LocalizationManager.T("↺ Standard", "↺ Default"),
+                Style = (Style)FindResource("ModernButtonStyle"),
+                Padding = new Thickness(10, 5, 10, 5),
+                FontSize = 12,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            resetBtn.Click += (s, e) => ResetTopCategory(nameof(ModSettings.Ferries), topDisplayName);
+
+            Button openBtn = new Button
+            {
+                Content = LocalizationManager.T("⛴️ Fähren- & Zug-Manager öffnen →", "⛴️ Open Ferry & Train Manager →"),
+                Style = (Style)FindResource("AccentButtonStyle"),
+                Padding = new Thickness(12, 5, 12, 5),
+                FontSize = 12
+            };
+            openBtn.Click += (s, e) =>
+            {
+                if (navFerries != null) navFerries.IsChecked = true;
+            };
+
+            btnPanel.Children.Add(resetBtn);
+            btnPanel.Children.Add(openBtn);
+
+            Grid.SetColumn(infoText, 0);
+            Grid.SetColumn(btnPanel, 1);
+            row.Children.Add(infoText);
+            row.Children.Add(btnPanel);
+            card.Child = row;
+            sectionPanel.Children.Add(card);
+            return sectionPanel;
+        }
+
+        private void btnResetCategory_Click(object sender, RoutedEventArgs e)
+        {
+            if (activeCategoryKey == "ALL") return;
+            ResetTopCategory(activeCategoryKey, txtCategoryTitle.Text);
+        }
+
+        private void ResetTopCategory(string categoryKey, string displayName)
+        {
+            if (categoryKey == nameof(ModSettings.Ferries))
+            {
+                currentSettings.Ferries.ResetToDefault();
+                ferryManagerControl?.RefreshFromModel();
+            }
+            else
+            {
+                PropertyInfo? prop = typeof(ModSettings).GetProperty(categoryKey);
+                ModSettings fresh = new ModSettings();
+                prop?.SetValue(currentSettings, prop.GetValue(fresh));
+            }
+
+            ClearPresetSelection();
+            RebuildDashboard();
+            SetStatus(LocalizationManager.T(
+                $"Bereich „{displayName}“ auf 1.62-Standard zurückgesetzt.",
+                $"Section \"{displayName}\" reset to 1.62 default."));
         }
 
         private void btnClearSearch_Click(object sender, RoutedEventArgs e)
@@ -257,6 +515,21 @@ namespace ETS2_ModTool
             cardsContainer.Children.Clear();
 
             string searchFilter = txtSearch?.Text?.Trim() ?? string.Empty;
+            if (btnToggleAllInfos != null)
+            {
+                bool isFerryOnly = activeCategoryKey == nameof(ModSettings.Ferries) && string.IsNullOrEmpty(searchFilter);
+                btnToggleAllInfos.Visibility = isFerryOnly ? Visibility.Collapsed : Visibility.Visible;
+            }
+
+            // Dedicated view for the Ferry & Train Manager when selected directly without search filter
+            if (activeCategoryKey == nameof(ModSettings.Ferries) && string.IsNullOrEmpty(searchFilter))
+            {
+                EnsureFerryManagerControl();
+                ferryManagerControl!.BindSettings(currentSettings.Ferries);
+                cardsContainer.Children.Add(ferryManagerControl);
+                return;
+            }
+
             int visibleFieldsCount = 0;
 
             PropertyInfo[] topCategories = typeof(ModSettings).GetProperties(BindingFlags.Public | BindingFlags.Instance);
@@ -272,6 +545,20 @@ namespace ETS2_ModTool
                 string topDisplayName = LocalizationManager.GetDisplayName(topProp);
                 string topDesc = LocalizationManager.GetDescription(topProp);
 
+                // Special compact overview card for Ferries in "ALL" or search view
+                if (topProp.Name == nameof(ModSettings.Ferries))
+                {
+                    bool ferryMatches = string.IsNullOrEmpty(searchFilter) ||
+                        MatchesFilter(topDisplayName, topDesc, searchFilter) ||
+                        MatchesFilter("Fähre Fähren Ferry Ferries Zug Züge Train Trains Überfahrt", "", searchFilter);
+                    if (ferryMatches)
+                    {
+                        cardsContainer.Children.Add(BuildFerryOverviewSection(topDisplayName, topDesc));
+                        visibleFieldsCount++;
+                    }
+                    continue;
+                }
+
                 StackPanel sectionPanel = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
 
                 if (activeCategoryKey == "ALL" || !string.IsNullOrEmpty(searchFilter))
@@ -285,6 +572,10 @@ namespace ETS2_ModTool
                         BorderThickness = new Thickness(3, 0, 0, 0),
                         CornerRadius = new CornerRadius(4)
                     };
+
+                    Grid headerGrid = new Grid();
+                    headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
                     StackPanel headerTextStack = new StackPanel();
                     headerTextStack.Children.Add(new TextBlock
@@ -306,7 +597,28 @@ namespace ETS2_ModTool
                         });
                     }
 
-                    sectionHeader.Child = headerTextStack;
+                    Button sectionResetBtn = new Button
+                    {
+                        Content = LocalizationManager.T("↺ Bereich", "↺ Section"),
+                        Style = (Style)FindResource("ModernButtonStyle"),
+                        Padding = new Thickness(8, 3, 8, 3),
+                        FontSize = 11,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Margin = new Thickness(12, 0, 0, 0),
+                        ToolTip = LocalizationManager.T(
+                            $"Setzt den gesamten Bereich „{topDisplayName}“ auf 1.62-Standard zurück",
+                            $"Resets the entire \"{topDisplayName}\" section to 1.62 defaults")
+                    };
+                    string capturedKey = topProp.Name;
+                    string capturedDisplay = topDisplayName;
+                    sectionResetBtn.Click += (s, e) => ResetTopCategory(capturedKey, capturedDisplay);
+
+                    Grid.SetColumn(headerTextStack, 0);
+                    Grid.SetColumn(sectionResetBtn, 1);
+                    headerGrid.Children.Add(headerTextStack);
+                    headerGrid.Children.Add(sectionResetBtn);
+
+                    sectionHeader.Child = headerGrid;
                     sectionPanel.Children.Add(sectionHeader);
                 }
 
@@ -362,6 +674,10 @@ namespace ETS2_ModTool
                     BorderThickness = new Thickness(0, 0, 0, 1)
                 };
 
+                Grid headerGrid = new Grid();
+                headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
                 StackPanel headerStack = new StackPanel();
                 headerStack.Children.Add(new TextBlock
                 {
@@ -378,11 +694,48 @@ namespace ETS2_ModTool
                         Text = groupDesc,
                         FontSize = 11.5,
                         Foreground = new SolidColorBrush(Color.FromRgb(156, 163, 175)),
-                        Margin = new Thickness(0, 2, 0, 0)
+                        Margin = new Thickness(0, 2, 0, 0),
+                        TextWrapping = TextWrapping.Wrap
                     });
                 }
 
-                headerBorder.Child = headerStack;
+                Button cardResetBtn = new Button
+                {
+                    Content = LocalizationManager.T("↺ Standard", "↺ Default"),
+                    Style = (Style)FindResource("ModernButtonStyle"),
+                    Padding = new Thickness(8, 3, 8, 3),
+                    FontSize = 11,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(12, 0, 0, 0),
+                    ToolTip = LocalizationManager.T(
+                        $"Setzt nur den Block „{groupTitle}“ auf 1.62-Vanilla-Standard zurück",
+                        $"Resets only the \"{groupTitle}\" block back to 1.62 Vanilla defaults")
+                };
+
+                cardResetBtn.Click += (s, e) =>
+                {
+                    object? freshParent = Activator.CreateInstance(sectionObj.GetType());
+                    if (freshParent != null)
+                    {
+                        object? freshGroupValue = groupProp.GetValue(freshParent);
+                        if (freshGroupValue != null)
+                        {
+                            groupProp.SetValue(sectionObj, freshGroupValue);
+                            ClearPresetSelection();
+                            RebuildDashboard();
+                            SetStatus(LocalizationManager.T(
+                                $"Block „{groupTitle}“ auf 1.62-Standard zurückgesetzt.",
+                                $"Block \"{groupTitle}\" reset to 1.62 defaults."));
+                        }
+                    }
+                };
+
+                Grid.SetColumn(headerStack, 0);
+                Grid.SetColumn(cardResetBtn, 1);
+                headerGrid.Children.Add(headerStack);
+                headerGrid.Children.Add(cardResetBtn);
+
+                headerBorder.Child = headerGrid;
                 cardContent.Children.Add(headerBorder);
 
                 // Card Body
@@ -787,33 +1140,41 @@ namespace ETS2_ModTool
             if (isInitializing || isUpdatingPresetCombo || modManager == null) return;
             if (cmbPresets.SelectedIndex < 0) return;
 
+            var existingFerries = currentSettings.Ferries;
+            ModSettings loaded = currentSettings;
+
             switch (cmbPresets.SelectedIndex)
             {
                 case 0:
-                    currentSettings = new ModSettings();
+                    loaded = new ModSettings();
                     SetStatus(LocalizationManager.T("Standard-Preset (Vanilla) wiederhergestellt.", "Default preset (Vanilla) restored."));
                     break;
                 case 1:
-                    currentSettings = modManager.LoadEmbeddedPreset("Balanced.json");
+                    loaded = modManager.LoadEmbeddedPreset("Balanced.json");
                     SetStatus(LocalizationManager.T("Preset 'Realismus Light (Ausgewogen)' geladen.", "Preset 'Realism Lite (Balanced)' loaded."));
                     break;
                 case 2:
-                    currentSettings = modManager.LoadEmbeddedPreset("Hardcore.json");
+                    loaded = modManager.LoadEmbeddedPreset("Hardcore.json");
                     SetStatus(LocalizationManager.T("Preset 'Hardcore Real Economy' geladen.", "Preset 'Hardcore Real Economy' loaded."));
                     break;
                 case 3:
-                    currentSettings = modManager.LoadEmbeddedPreset("UsedTruckCareer.json");
+                    loaded = modManager.LoadEmbeddedPreset("UsedTruckCareer.json");
                     SetStatus(LocalizationManager.T("Preset 'Gebrauchtwagen-Karriere' geladen.", "Preset 'Used Truck Career' loaded."));
                     break;
                 case 4:
-                    currentSettings = modManager.LoadEmbeddedPreset("Relaxed.json");
+                    loaded = modManager.LoadEmbeddedPreset("Relaxed.json");
                     SetStatus(LocalizationManager.T("Preset 'Entspannt (Kein Schaden/Polizei)' geladen.", "Preset 'Relaxed (No Damage/Police)' loaded."));
                     break;
                 case 5:
-                    currentSettings = modManager.LoadEmbeddedPreset("Arcade.json");
+                    loaded = modManager.LoadEmbeddedPreset("Arcade.json");
                     SetStatus(LocalizationManager.T("Preset 'Schnelles Geld & XP (Arcade)' geladen.", "Preset 'Fast Money & XP (Arcade)' loaded."));
                     break;
             }
+
+            existingFerries.CopyStateFrom(loaded.Ferries);
+            loaded.Ferries = existingFerries;
+            currentSettings = loaded;
+            ferryManagerControl?.RefreshFromModel();
 
             UpdatePresetDescription();
             RebuildDashboard();
@@ -864,7 +1225,11 @@ namespace ETS2_ModTool
             cmbPresets.SelectedIndex = 0;
             isUpdatingPresetCombo = false;
 
-            currentSettings = new ModSettings();
+            var existingFerries = currentSettings.Ferries;
+            existingFerries.ResetToDefault();
+            currentSettings = new ModSettings { Ferries = existingFerries };
+            ferryManagerControl?.RefreshFromModel();
+
             UpdatePresetDescription();
             RebuildDashboard();
             SetStatus(LocalizationManager.T(
@@ -885,7 +1250,12 @@ namespace ETS2_ModTool
                 try
                 {
                     string tempFolder = Path.Combine(Path.GetTempPath(), "ETS2_Import_" + Guid.NewGuid());
-                    currentSettings = modManager.ImportMod(ofd.FileName, tempFolder, out ModMetadata? importedMeta);
+                    var existingFerries = currentSettings.Ferries;
+                    var imported = modManager.ImportMod(ofd.FileName, tempFolder, out ModMetadata? importedMeta);
+                    existingFerries.CopyStateFrom(imported.Ferries);
+                    imported.Ferries = existingFerries;
+                    currentSettings = imported;
+                    ferryManagerControl?.RefreshFromModel();
 
                     if (importedMeta != null)
                     {
@@ -1008,11 +1378,12 @@ namespace ETS2_ModTool
 
         private void btnCheckUpdates_Click(object sender, RoutedEventArgs e)
         {
+            string targetUrl = string.IsNullOrWhiteSpace(availableUpdateUrl) ? GitHubReleasesUrl : availableUpdateUrl;
             try
             {
                 Process.Start(new ProcessStartInfo
                 {
-                    FileName = GitHubReleasesUrl,
+                    FileName = targetUrl,
                     UseShellExecute = true
                 });
             }
@@ -1020,8 +1391,8 @@ namespace ETS2_ModTool
             {
                 MessageBox.Show(
                     LocalizationManager.T(
-                        $"Der Browser konnte nicht geöffnet werden.\nBitte besuche manuell:\n{GitHubReleasesUrl}\n\nDetails: {ex.Message}",
-                        $"Could not open the default browser.\nPlease visit manually:\n{GitHubReleasesUrl}\n\nDetails: {ex.Message}"),
+                        $"Der Browser konnte nicht geöffnet werden.\nBitte besuche manuell:\n{targetUrl}\n\nDetails: {ex.Message}",
+                        $"Could not open the default browser.\nPlease visit manually:\n{targetUrl}\n\nDetails: {ex.Message}"),
                     LocalizationManager.T("Hinweis", "Notice"),
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);

@@ -8,3 +8,8 @@ publish/
 # Interne Bugfix- & Analyse-Dokumentation
 BF*.md
 BVF*.md
+
+# Lokale Planungs- & Prompt-Historie
+Planning/
+Prompt/
+
