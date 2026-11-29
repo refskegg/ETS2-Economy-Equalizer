@@ -21,8 +21,9 @@ namespace ETS2_ModTool
             Directory.CreateDirectory(tempFolder);
             ZipFile.ExtractToDirectory(filePath, tempFolder);
 
-            // Read manifest (restore mod name & author)
+            // Read manifest (restore mod name, author & ETS2EE metadata)
             string manifestPath = Path.Combine(tempFolder, "manifest.sii");
+            bool hasMetaV1 = false;
             if (File.Exists(manifestPath))
             {
                 string manifestText = File.ReadAllText(manifestPath);
@@ -36,6 +37,32 @@ namespace ETS2_ModTool
                 {
                     string rawAuthor = authorMatch.Groups["val"].Value;
                     importedMeta.Author = rawAuthor.Replace(" (Tool by refskegg)", "").Trim();
+                }
+
+                Match metaMatch = Regex.Match(manifestText, @"^#\s*ETS2EE_META_V1:\s*(?<json>[^\r\n]+)", RegexOptions.Multiline);
+                if (metaMatch.Success)
+                {
+                    try
+                    {
+                        var jsonBuilder = new StringBuilder(metaMatch.Groups["json"].Value.Trim());
+                        foreach (Match contMatch in Regex.Matches(manifestText, @"^#\s*ETS2EE_META_V1_CONT:\s*(?<chunk>[^\r\n]+)", RegexOptions.Multiline))
+                        {
+                            jsonBuilder.Append(contMatch.Groups["chunk"].Value.Trim());
+                        }
+
+                        var metaDto = JsonSerializer.Deserialize<ManifestMetaV1>(
+                            jsonBuilder.ToString(),
+                            new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                        if (metaDto?.Ferries != null)
+                        {
+                            settings.Ferries.CopyStateFrom(metaDto.Ferries);
+                            hasMetaV1 = true;
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore malformed metadata comment and allow fallback
+                    }
                 }
             }
 
@@ -73,6 +100,49 @@ namespace ETS2_ModTool
             if (File.Exists(usedPath)) settings.UsedVehicles.Import(File.ReadAllText(usedPath));
             else if (File.Exists(usedAltPath)) settings.UsedVehicles.Import(File.ReadAllText(usedAltPath));
 
+            // 9. Ferries & Trains (Fallback for external mods without ETS2EE_META_V1)
+            if (!hasMetaV1)
+            {
+                string ferryConnDir = Path.Combine(tempFolder, "def", "ferry", "connection");
+                if (Directory.Exists(ferryConnDir))
+                {
+                    var vanillaById = FerryScannerService.LoadVanillaConnections()
+                        .ToDictionary(v => v.Id, StringComparer.OrdinalIgnoreCase);
+
+                    foreach (string file in Directory.GetFiles(ferryConnDir, "*.*", SearchOption.AllDirectories)
+                        .Where(f => f.EndsWith(".sii", StringComparison.OrdinalIgnoreCase)
+                                 || f.EndsWith(".sui", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        string rawText = File.ReadAllText(file, Encoding.UTF8);
+                        string relPath = Path.GetRelativePath(tempFolder, file).Replace('\\', '/');
+                        foreach (var parsed in FerryScannerService.ParseConnectionsFromText(rawText, relPath, Path.GetFileName(filePath)))
+                        {
+                            if (vanillaById.TryGetValue(parsed.Id, out var vanilla))
+                            {
+                                int? priceOv = parsed.VanillaPrice != vanilla.VanillaPrice ? parsed.VanillaPrice : null;
+                                int? timeOv = parsed.VanillaTime != vanilla.VanillaTime ? parsed.VanillaTime : null;
+                                if (priceOv.HasValue || timeOv.HasValue)
+                                {
+                                    settings.Ferries.Overrides[parsed.Id] = new FerryOverride
+                                    {
+                                        Price = priceOv,
+                                        Time = timeOv
+                                    };
+                                }
+                            }
+                            else
+                            {
+                                settings.Ferries.Overrides[parsed.Id] = new FerryOverride
+                                {
+                                    Price = parsed.VanillaPrice,
+                                    Time = parsed.VanillaTime
+                                };
+                            }
+                        }
+                    }
+                }
+            }
+
             Directory.Delete(tempFolder, true);
             return settings;
         }
@@ -88,7 +158,7 @@ namespace ETS2_ModTool
             Directory.CreateDirectory(defDir);
 
             // --- 1. Create manifest & description ---
-            CreateManifest(workDir, meta);
+            CreateManifest(workDir, meta, settings);
 
             // --- 2. Process .sii files from embedded templates ---
             ExportEmbeddedFile(defDir, "bank_data.sii", settings.Bank.Export);
@@ -99,6 +169,9 @@ namespace ETS2_ModTool
             ExportEmbeddedFile(defDir, "skill_data.sii", settings.Skills.Export);
             ExportEmbeddedFile(defDir, "special_event_data.sii", settings.SpecialEvents.Export);
             ExportEmbeddedFile(defDir, "used_vehicle_config.sii", settings.UsedVehicles.Export);
+
+            // 9. Ferries & Trains (selective cloning of changed/overridden connections)
+            ExportFerries(workDir, settings.Ferries);
 
             // Pack as uncompressed .scs archive
             ZipFile.CreateFromDirectory(workDir, targetScs, CompressionLevel.NoCompression, false);
@@ -121,7 +194,76 @@ namespace ETS2_ModTool
             }
         }
 
-        private void CreateManifest(string rootDir, ModMetadata meta)
+        private static void ExportFerries(string workDir, FerrySettings ferries)
+        {
+            if (!ferries.HasChanges) return;
+
+            IReadOnlyList<FerryConnectionItem> candidateConnections = ferries.Connections;
+            if (candidateConnections.Count == 0)
+            {
+                var fallbackSettings = new FerrySettings();
+                fallbackSettings.ApplyScanResult(new FerryScanResult
+                {
+                    Connections = FerryScannerService.LoadVanillaConnections()
+                });
+                fallbackSettings.CopyStateFrom(ferries);
+                candidateConnections = fallbackSettings.Connections;
+            }
+
+            // KRITISCH für ProMods-/Map-Mod-Kompatibilität:
+            // Ausschließlich Verbindungen exportieren, die durch globale Multiplikatoren
+            // oder individuelle Overrides TATSÄCHLICH veränderte Werte besitzen!
+            var routesToExport = candidateConnections.Where(c => c.HasEffectiveChange).ToList();
+            if (routesToExport.Count == 0) return;
+
+            foreach (var group in routesToExport.GroupBy(c => c.RelativePath, StringComparer.OrdinalIgnoreCase))
+            {
+                string normRelPath = group.Key.Replace('\\', '/').TrimStart('/');
+                if (normRelPath.Contains("..", StringComparison.Ordinal) ||
+                    !normRelPath.StartsWith("def/ferry/connection/", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string patchedContent = group.First().RawContent;
+                if (string.IsNullOrEmpty(patchedContent)) continue;
+
+                foreach (var conn in group)
+                {
+                    patchedContent = PatchFerryConnectionBlock(patchedContent, conn);
+                }
+
+                string fullTargetPath = Path.Combine(workDir, normRelPath.Replace('/', Path.DirectorySeparatorChar));
+                string? targetDir = Path.GetDirectoryName(fullTargetPath);
+                if (!string.IsNullOrEmpty(targetDir))
+                {
+                    Directory.CreateDirectory(targetDir);
+                }
+                File.WriteAllText(fullTargetPath, patchedContent, Utf8NoBom);
+            }
+        }
+
+        private static string PatchFerryConnectionBlock(string content, FerryConnectionItem conn)
+        {
+            string escapedId = Regex.Escape(conn.Id);
+            Regex blockRegex = new Regex($@"(?m)(?<header>^[ \t]*ferry_connection[ \t]*:[ \t]*{escapedId}(?![a-zA-Z0-9_.])\s*\{{)(?<body>[^}}]*)\}}");
+            return blockRegex.Replace(content, match =>
+            {
+                string header = match.Groups["header"].Value;
+                string body = match.Groups["body"].Value;
+
+                body = Regex.Replace(body, @"(?m)(^[ \t]*price[ \t]*:[ \t]*)[0-9]+", $"${{1}}{conn.EffectivePrice}");
+                if (conn.EffectivePriceBus.HasValue)
+                {
+                    body = Regex.Replace(body, @"(?m)(^[ \t]*price_bus[ \t]*:[ \t]*)[0-9]+", $"${{1}}{conn.EffectivePriceBus.Value}");
+                }
+                body = Regex.Replace(body, @"(?m)(^[ \t]*time[ \t]*:[ \t]*)[0-9]+", $"${{1}}{conn.EffectiveTime}");
+
+                return header + body + "}";
+            }, 1);
+        }
+
+        private void CreateManifest(string rootDir, ModMetadata meta, ModSettings settings)
         {
             // --- Bilingual description (German & English) ---
             string formattedDescription =
@@ -142,6 +284,7 @@ $@"=========================================
         • Betriebskosten: Treibstoffkosten, Werkstatt- und Abschlepptarife
         • Polizei & Bußgelder: Modifizierte Strafen und Toleranzen
         • Fähigkeiten: Individuelle XP-Raten und Freischaltungen
+        • Fähren & Züge: Optional angepasste Überfahrtspreise und Fahrzeiten
 
         -----------------------------------------
 
@@ -156,6 +299,7 @@ $@"=========================================
         • Operating Costs: Fuel discounts, service & towing rates
         • Police & Fines: Modified penalties, delays and probabilities
         • Driver Skills: Custom XP rates, payouts and unlocks
+        • Ferries & Trains: Optionally customized crossing prices and travel times
 
         -----------------------------------------
         Powered by ETS2 Economy Equalizer
@@ -177,6 +321,44 @@ mod_package : .package_name
     display_name: ""{meta.PackageName}""
 }}
 }}";
+
+            var cleanOverrides = settings.Ferries.Overrides
+                .Where(kvp => kvp.Value != null && (kvp.Value.Price.HasValue || kvp.Value.Time.HasValue))
+                .ToDictionary(kvp => kvp.Key, kvp => kvp.Value, StringComparer.OrdinalIgnoreCase);
+
+            if (settings.Ferries.GlobalPricePercent != 0 || settings.Ferries.GlobalTimePercent != 0 || cleanOverrides.Count > 0)
+            {
+                var metaDto = new ManifestMetaV1
+                {
+                    Ferries = new FerrySettings
+                    {
+                        GlobalPricePercent = settings.Ferries.GlobalPricePercent,
+                        GlobalTimePercent = settings.Ferries.GlobalTimePercent,
+                        Overrides = cleanOverrides
+                    }
+                };
+                string metaJson = JsonSerializer.Serialize(metaDto, new JsonSerializerOptions
+                {
+                    PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+                    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+                });
+
+                const int maxChunkLen = 2000;
+                if (metaJson.Length <= maxChunkLen)
+                {
+                    manifestContent += $"\n# ETS2EE_META_V1: {metaJson}";
+                }
+                else
+                {
+                    manifestContent += $"\n# ETS2EE_META_V1: {metaJson.Substring(0, maxChunkLen)}";
+                    for (int offset = maxChunkLen; offset < metaJson.Length; offset += maxChunkLen)
+                    {
+                        int len = Math.Min(maxChunkLen, metaJson.Length - offset);
+                        manifestContent += $"\n# ETS2EE_META_V1_CONT: {metaJson.Substring(offset, len)}";
+                    }
+                }
+            }
+
             File.WriteAllText(Path.Combine(rootDir, "manifest.sii"), manifestContent, Utf8NoBom);
 
             // Copy mod_icon.jpg from embedded resources
@@ -239,5 +421,10 @@ mod_package : .package_name
         }
 
         public delegate void ActionRef<T>(ref T item);
+
+        private sealed class ManifestMetaV1
+        {
+            public FerrySettings? Ferries { get; set; }
+        }
     }
 }

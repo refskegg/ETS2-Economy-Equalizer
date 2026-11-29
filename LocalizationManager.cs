@@ -62,6 +62,7 @@ namespace ETS2_ModTool
             ["ModSettings.Skills"] = ("6. Driver Skills", "XP bonuses, revenue increases and distances per skill rank."),
             ["ModSettings.SpecialEvents"] = ("7. Events & Unlocks", "Conditions for initial loans, dealers, invitations and trailer purchase."),
             ["ModSettings.UsedVehicles"] = ("8. Used Truck Market", "Offer generation times, mileage, permanent wear and price factors."),
+            ["ModSettings.Ferries"] = ("Ferry Manager", "Global and per-route crossing prices and travel times for ferries and motorail trains (e.g. Eurotunnel) from Vanilla, DLCs and Mods."),
 
             // --- 1. BankSettings ---
             ["BankSettings.General"] = ("Bank General", "Rules for account overdraft, warning emails and cooldown after loan repayment."),

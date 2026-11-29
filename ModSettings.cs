@@ -51,5 +51,11 @@ namespace ETS2_ModTool
         [Description("Generierungszeiten, Kilometerstände, Dauerschäden und Preisfaktoren.")]
         [TypeConverter(typeof(ExpandableObjectConverter))]
         public UsedVehicleSettings UsedVehicles { get; set; } = new UsedVehicleSettings();
+
+        [Category("Fährenmanager")]
+        [DisplayName("Fährenmanager")]
+        [Description("Globale und individuelle Überfahrtspreise sowie Fahrzeiten für Fähren und Autozüge (z. B. Eurotunnel) aus Vanilla, DLCs und Mods.")]
+        [TypeConverter(typeof(ExpandableObjectConverter))]
+        public FerrySettings Ferries { get; set; } = new FerrySettings();
     }
 }

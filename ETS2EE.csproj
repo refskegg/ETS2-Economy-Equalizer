@@ -10,12 +10,12 @@
     <ApplicationIcon>app_icon.ico</ApplicationIcon>
 
     <!-- Output name of the EXE file & RootNamespace for EmbeddedResources -->
-    <AssemblyName>ETS2EE</AssemblyName>
+    <Version>1.1.0</Version>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <FileVersion>1.1.0.0</FileVersion>
+    <AssemblyName>ETS2EE_Legacy_v$(Version)</AssemblyName>
     <RootNamespace>ETS2_ModTool</RootNamespace>
-    <Version>1.0.2-legacy</Version>
-    <AssemblyVersion>1.0.2.0</AssemblyVersion>
-    <FileVersion>1.0.2.0</FileVersion>
-    <Product>ETS2 Economy Equalizer</Product>
+    <Product>ETS2 Economy Equalizer (Legacy)</Product>
     <Company>refskegg</Company>
     <Authors>refskegg</Authors>
 
@@ -35,12 +35,16 @@
     <!-- Do not generate external .pdb symbol files -->
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
+
+    <!-- Exclude unpacked reference, build output, and tool folders from project items -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);def\**;publish\**;Tools\**</DefaultItemExcludes>
   </PropertyGroup>
 
-  <!-- Include Templates and Presets as EmbeddedResource -->
+  <!-- Include Templates, Presets, and Data as EmbeddedResource -->
   <ItemGroup>
     <EmbeddedResource Include="Templates\**\*" />
     <EmbeddedResource Include="Presets\**\*" />
+    <EmbeddedResource Include="Data\**\*" />
   </ItemGroup>
 
 </Project>
