@@ -101,7 +101,21 @@
                             <RadioButton x:Name="navEvents" Content="🔓  7. Events &amp; Freischaltung" Tag="SpecialEvents" Style="{StaticResource NavButtonStyle}" Checked="NavButton_Checked"/>
                             <RadioButton x:Name="navUsed" Content="🚛  8. Gebrauchtfahrzeuge" Tag="UsedVehicles" Style="{StaticResource NavButtonStyle}" Checked="NavButton_Checked"/>
                             <RadioButton x:Name="navCoaches" Content="🚌  9. Coaches DLC (Bus)" Tag="Coaches" Style="{StaticResource NavButtonStyle}" Checked="NavButton_Checked"/>
-                            <RadioButton x:Name="navFerries" Content="⛴️  10. Fähren &amp; Züge" Tag="Ferries" Style="{StaticResource NavButtonStyle}" Checked="NavButton_Checked"/>
+
+                            <!-- Visueller Trenner zwischen nummerierten Wirtschafts-Tabs und eigenständigem Fährenmanager -->
+                            <Border Height="1" Background="{StaticResource BorderSubtleBrush}" Margin="16,8,16,8"/>
+
+                            <RadioButton x:Name="navFerries" Tag="Ferries" Style="{StaticResource NavButtonStyle}" Checked="NavButton_Checked">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Viewbox Width="16" Height="16" Margin="0,0,10,0" VerticalAlignment="Center">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                                  Data="M 20,21 C 18.61,21 17.22,20.53 16,19.67 C 13.56,21.38 10.44,21.38 8,19.67 C 6.78,20.53 5.39,21 4,21 H 2 V 19 H 4 C 5.38,19 6.63,18.44 7.54,17.53 L 8,17.07 L 8.46,17.53 C 10.41,19.48 13.59,19.48 15.54,17.53 L 16,17.07 L 16.46,17.53 C 17.37,18.44 18.62,19 20,19 H 22 V 21 H 20 M 3.95,16.92 L 2.21,11.1 C 2.09,10.7 2.22,10.27 2.53,10 C 2.71,9.84 2.94,9.75 3.18,9.75 H 4 V 6 C 4,4.9 4.9,4 6,4 H 9 V 2 H 15 V 4 H 18 C 19.1,4 20,4.9 20,6 V 9.75 H 20.82 C 21.48,9.75 21.97,10.36 21.79,11.1 L 20.05,16.92 C 19.25,16.85 18.49,16.56 17.85,16.05 L 16,14.58 L 14.15,16.05 C 12.89,17.05 11.11,17.05 9.85,16.05 L 8,14.58 L 6.15,16.05 C 5.51,16.56 4.75,16.85 3.95,16.92 M 6,9.75 H 18 V 6 H 6 V 9.75 Z"/>
+                                        </Canvas>
+                                    </Viewbox>
+                                    <TextBlock x:Name="txtNavFerriesLabel" Text="Fährenmanager" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </RadioButton>
                         </StackPanel>
                     </ScrollViewer>
 
@@ -175,6 +189,9 @@
                 <ScrollViewer x:Name="settingsScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,18,24,24">
                     <StackPanel x:Name="cardsContainer"/>
                 </ScrollViewer>
+
+                <!-- Dedicated Full-Height Viewport Host for Ferry Manager (enables dynamic DataGrid height) -->
+                <Grid x:Name="ferryHostContainer" Grid.Row="1" Margin="24,14,24,16" Visibility="Collapsed"/>
             </Grid>
         </Grid>
 

@@ -58,9 +58,9 @@ namespace ETS2_ModTool
         [TypeConverter(typeof(ExpandableObjectConverter))]
         public CoachesSettings Coaches { get; set; } = new CoachesSettings();
 
-        [Category("10. Fähren & Züge")]
-        [DisplayName("Fähren- & Zug-Manager")]
-        [Description("Globale und individuelle Überfahrtspreise sowie Fahrzeiten für Vanilla- und Mod-Verbindungen.")]
+        [Category("Fährenmanager")]
+        [DisplayName("Fährenmanager")]
+        [Description("Globale und individuelle Überfahrtspreise sowie Fahrzeiten für Fähren und Autozüge (z. B. Eurotunnel) aus Vanilla, DLCs und Mods.")]
         [TypeConverter(typeof(ExpandableObjectConverter))]
         public FerrySettings Ferries { get; set; } = new FerrySettings();
     }

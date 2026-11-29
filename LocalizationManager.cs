@@ -63,7 +63,7 @@ namespace ETS2_ModTool
             ["ModSettings.SpecialEvents"] = ("7. Events & Unlocks", "Conditions for initial loans, dealers, invitations and trailer purchase."),
             ["ModSettings.UsedVehicles"] = ("8. Used Truck Market", "Offer generation times, mileage, permanent wear and price factors."),
             ["ModSettings.Coaches"] = ("9. Coaches DLC (Bus)", "Bus routes, timetables, passenger satisfaction, G-forces, bus level XP and all 6 bus skills (ETS2 1.62+)."),
-            ["ModSettings.Ferries"] = ("10. Ferries & Trains", "Global and per-route crossing prices and travel times for Vanilla and Mod connections."),
+            ["ModSettings.Ferries"] = ("Ferry Manager", "Global and per-route crossing prices and travel times for ferries and motorail trains (e.g. Eurotunnel) from Vanilla, DLCs and Mods."),
 
             // --- 1. BankSettings ---
             ["BankSettings.General"] = ("Bank General", "Rules for account overdraft, warning emails and cooldown after loan repayment."),

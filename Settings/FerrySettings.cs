@@ -31,12 +31,18 @@ namespace ETS2_ModTool
         public string RawContent { get; set; } = string.Empty;
     }
 
+    public sealed record SkippedArchiveInfo(string FileName, string ReasonDe, string ReasonEn);
+
     public sealed class FerryScanResult
     {
         public List<FerryTemplateDto> Connections { get; init; } = new();
         public int VanillaCount { get; init; }
         public int ModRouteCount { get; init; }
         public int SkippedArchivesCount { get; init; }
+        public int EncryptedArchivesCount { get; init; }
+        public int HashFsArchivesReadCount { get; init; }
+        public int GameArchivesReadCount { get; init; }
+        public List<SkippedArchiveInfo> SkippedArchives { get; init; } = new();
     }
 
     public class FerryConnectionItem : INotifyPropertyChanged
@@ -68,8 +74,8 @@ namespace ETS2_ModTool
             RelativePath = dto.RelativePath;
             FromId = dto.FromId;
             ToId = dto.ToId;
-            From = FerryScannerService.SanitizePortName(dto.From);
-            To = FerryScannerService.SanitizePortName(dto.To);
+            From = FerryScannerService.EnrichPortDisplayName(dto.FromId, dto.From);
+            To = FerryScannerService.EnrichPortDisplayName(dto.ToId, dto.To);
             Type = dto.Type;
             Source = dto.Source;
             VanillaPrice = dto.VanillaPrice;
@@ -165,7 +171,7 @@ namespace ETS2_ModTool
         public bool IsPriceOverridden => _priceOverride.HasValue;
         public bool IsTimeOverridden => _timeOverride.HasValue;
         public bool IsOverridden => _priceOverride.HasValue || _timeOverride.HasValue;
-        public bool IsModSource => !string.Equals(Source, "Vanilla", StringComparison.OrdinalIgnoreCase);
+        public bool IsModSource => !FerrySettings.IsVanillaOrDlcSource(Source);
 
         public bool HasEffectiveChange =>
             EffectivePrice != VanillaPrice ||
@@ -246,6 +252,16 @@ namespace ETS2_ModTool
             => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 
+    public enum FerryQuickPreset
+    {
+        None = 0,
+        Vanilla = 1,
+        Cheap = 2,
+        Fast = 3,
+        Realism = 4,
+        HgvReal = 5
+    }
+
     public class FerrySettings
     {
         public int GlobalPricePercent { get; set; } = 0;
@@ -262,6 +278,9 @@ namespace ETS2_ModTool
             "mod");
 
         [JsonIgnore]
+        public string GameFolderPath { get; set; } = FerryScannerService.TryDetectEts2GameFolder();
+
+        [JsonIgnore]
         public int LastVanillaCount { get; set; }
 
         [JsonIgnore]
@@ -269,6 +288,23 @@ namespace ETS2_ModTool
 
         [JsonIgnore]
         public int LastSkippedArchivesCount { get; set; }
+
+        [JsonIgnore]
+        public int LastEncryptedArchivesCount { get; set; }
+
+        [JsonIgnore]
+        public int LastHashFsArchivesReadCount { get; set; }
+
+        [JsonIgnore]
+        public int LastGameArchivesReadCount { get; set; }
+
+        [JsonIgnore]
+        public List<SkippedArchiveInfo> SkippedArchives { get; set; } = new();
+
+        public static bool IsVanillaOrDlcSource(string? source) =>
+            string.IsNullOrWhiteSpace(source) ||
+            string.Equals(source, "Vanilla", StringComparison.OrdinalIgnoreCase) ||
+            source.StartsWith("DLC (", StringComparison.OrdinalIgnoreCase);
 
         [JsonIgnore]
         public bool HasChanges => GlobalPricePercent != 0 || GlobalTimePercent != 0 || Overrides.Count > 0;
@@ -286,6 +322,12 @@ namespace ETS2_ModTool
             LastVanillaCount = result.VanillaCount;
             LastModRouteCount = result.ModRouteCount;
             LastSkippedArchivesCount = result.SkippedArchivesCount;
+            LastEncryptedArchivesCount = result.EncryptedArchivesCount;
+            LastHashFsArchivesReadCount = result.HashFsArchivesReadCount;
+            LastGameArchivesReadCount = result.GameArchivesReadCount;
+            SkippedArchives = result.SkippedArchives != null
+                ? new List<SkippedArchiveInfo>(result.SkippedArchives)
+                : new List<SkippedArchiveInfo>();
 
             SyncOverridesToConnections();
             SetGlobalPercentages(GlobalPricePercent, GlobalTimePercent);
@@ -317,17 +359,96 @@ namespace ETS2_ModTool
             }
         }
 
-        public void ResetToDefault()
+        public void ApplyGlobalPreset(int pricePercent, int timePercent)
         {
-            GlobalPricePercent = 0;
-            GlobalTimePercent = 0;
+            GlobalPricePercent = Math.Clamp(pricePercent, -90, 200);
+            GlobalTimePercent = Math.Clamp(timePercent, -90, 200);
             Overrides.Clear();
 
             foreach (var conn in Connections)
             {
                 conn.SetOverridesSilently(null, null);
-                conn.ApplyGlobalPercentages(0, 0);
+                conn.ApplyGlobalPercentages(GlobalPricePercent, GlobalTimePercent);
             }
+        }
+
+        public void ResetToDefault() => ApplyGlobalPreset(0, 0);
+
+        public (int UpdatedCount, int CuratedCount, int FormulaCount) ApplyRealisticHgvPrices()
+        {
+            // Global-Preis-Regler auf 0 % zurücksetzen; bestehende GlobalTimePercent & TimeOverrides bleiben erhalten!
+            GlobalPricePercent = 0;
+
+            int updated = 0;
+            int curated = 0;
+            int formula = 0;
+
+            foreach (var conn in Connections)
+            {
+                conn.ApplyGlobalPercentages(0, GlobalTimePercent);
+                var calc = RealisticFerryPricingService.CalculateHgvPrice(conn);
+
+                if (calc.Price != conn.VanillaPrice)
+                {
+                    conn.PriceOverride = calc.Price;
+                    updated++;
+                    if (calc.IsCuratedRoute) curated++;
+                    else formula++;
+                }
+                else
+                {
+                    // Preis entspricht Vanilla (z. B. kostenlose 0-€-Mod-Fähre) -> kein unnötiger Override
+                    conn.PriceOverride = null;
+                }
+            }
+
+            return (updated, curated, formula);
+        }
+
+        public FerryQuickPreset DetectActiveQuickPreset()
+        {
+            // 1. Globale Schnell-Presets sind exakt dann aktiv, wenn keine Einzel-Overrides vorliegen
+            //    und GlobalPricePercent / GlobalTimePercent exakt dem jeweiligen Preset entsprechen.
+            if (Overrides.Count == 0)
+            {
+                if (GlobalPricePercent == 0 && GlobalTimePercent == 0)
+                    return FerryQuickPreset.Vanilla;
+                if (GlobalPricePercent == -60 && GlobalTimePercent == 0)
+                    return FerryQuickPreset.Cheap;
+                if (GlobalPricePercent == 0 && GlobalTimePercent == -75)
+                    return FerryQuickPreset.Fast;
+                if (GlobalPricePercent == 40 && GlobalTimePercent == 25)
+                    return FerryQuickPreset.Realism;
+                return FerryQuickPreset.None;
+            }
+
+            // 2. HGV-Preset: GlobalPricePercent == 0 und alle geladenen Routen entsprechen
+            //    exakt dem 2-Stufen-HGV-Tarif (mindestens eine Route per PriceOverride angepasst).
+            //    Bestehende Zeit-Einstellungen (GlobalTimePercent / TimeOverrides) bleiben frei.
+            if (GlobalPricePercent == 0 && Connections.Count > 0)
+            {
+                bool anyPriceOverride = false;
+                foreach (var conn in Connections)
+                {
+                    int expectedPrice = RealisticFerryPricingService.CalculateHgvPrice(conn).Price;
+                    if (expectedPrice != conn.VanillaPrice)
+                    {
+                        if (conn.PriceOverride != expectedPrice)
+                            return FerryQuickPreset.None;
+                        anyPriceOverride = true;
+                    }
+                    else
+                    {
+                        if (conn.PriceOverride.HasValue)
+                            return FerryQuickPreset.None;
+                    }
+                }
+
+                if (anyPriceOverride)
+                    return FerryQuickPreset.HgvReal;
+            }
+
+            return FerryQuickPreset.None;
         }
 
         public void CopyStateFrom(FerrySettings source)

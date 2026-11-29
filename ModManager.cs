@@ -39,13 +39,19 @@ namespace ETS2_ModTool
                     importedMeta.Author = rawAuthor.Replace(" (Tool by refskegg)", "").Trim();
                 }
 
-                Match metaMatch = Regex.Match(manifestText, @"^#\s*ETS2EE_META_V1:\s*(?<json>.+)$", RegexOptions.Multiline);
+                Match metaMatch = Regex.Match(manifestText, @"^#\s*ETS2EE_META_V1:\s*(?<json>[^\r\n]+)", RegexOptions.Multiline);
                 if (metaMatch.Success)
                 {
                     try
                     {
+                        var jsonBuilder = new StringBuilder(metaMatch.Groups["json"].Value.Trim());
+                        foreach (Match contMatch in Regex.Matches(manifestText, @"^#\s*ETS2EE_META_V1_CONT:\s*(?<chunk>[^\r\n]+)", RegexOptions.Multiline))
+                        {
+                            jsonBuilder.Append(contMatch.Groups["chunk"].Value.Trim());
+                        }
+
                         var metaDto = JsonSerializer.Deserialize<ManifestMetaV1>(
-                            metaMatch.Groups["json"].Value.Trim(),
+                            jsonBuilder.ToString(),
                             new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                         if (metaDto?.Ferries != null)
                         {
@@ -360,7 +366,21 @@ mod_package : .package_name
                     PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
                     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
                 });
-                manifestContent += $"\n# ETS2EE_META_V1: {metaJson}";
+
+                const int maxChunkLen = 2000;
+                if (metaJson.Length <= maxChunkLen)
+                {
+                    manifestContent += $"\n# ETS2EE_META_V1: {metaJson}";
+                }
+                else
+                {
+                    manifestContent += $"\n# ETS2EE_META_V1: {metaJson.Substring(0, maxChunkLen)}";
+                    for (int offset = maxChunkLen; offset < metaJson.Length; offset += maxChunkLen)
+                    {
+                        int len = Math.Min(maxChunkLen, metaJson.Length - offset);
+                        manifestContent += $"\n# ETS2EE_META_V1_CONT: {metaJson.Substring(offset, len)}";
+                    }
+                }
             }
 
             File.WriteAllText(Path.Combine(rootDir, "manifest.sii"), manifestContent, Utf8NoBom);

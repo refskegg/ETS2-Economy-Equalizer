@@ -64,7 +64,8 @@ namespace ETS2_ModTool
             try
             {
                 string modPath = currentSettings.Ferries.ModFolderPath;
-                FerryScanResult result = await Task.Run(() => FerryScannerService.ScanAllToResult(modPath), ct);
+                string gamePath = currentSettings.Ferries.GameFolderPath;
+                FerryScanResult result = await Task.Run(() => FerryScannerService.ScanAllToResult(modPath, gamePath), ct);
                 if (ct.IsCancellationRequested || !IsLoaded) return;
 
                 currentSettings.Ferries.ApplyScanResult(result);
@@ -201,7 +202,7 @@ namespace ETS2_ModTool
             navEvents.Content = LocalizationManager.T("🔓  7. Events & Freischaltung", "🔓  7. Events & Unlocks");
             navUsed.Content = LocalizationManager.T("🚛  8. Gebrauchtfahrzeuge", "🚛  8. Used Truck Market");
             navCoaches.Content = LocalizationManager.T("🚌  9. Coaches DLC (Bus)", "🚌  9. Coaches DLC (Bus)");
-            navFerries.Content = LocalizationManager.T("⛴️  10. Fähren & Züge", "⛴️  10. Ferries & Trains");
+            txtNavFerriesLabel.Text = LocalizationManager.T("Fährenmanager", "Ferry Manager");
 
             btnResetCategory.Content = LocalizationManager.T("↺ Bereich zurücksetzen", "↺ Reset Section");
             btnResetCategory.ToolTip = LocalizationManager.T(
@@ -341,10 +342,10 @@ namespace ETS2_ModTool
                         "Bus routes, timetables, passenger satisfaction, G-forces, bus XP and bus skills (bus_economy_data.sii, bus_economy_data_xp.sii, skill_data.sii).");
                     break;
                 case "Ferries":
-                    txtCategoryTitle.Text = LocalizationManager.T("10. Fähren- & Zug-Manager", "10. Ferry & Train Manager");
+                    txtCategoryTitle.Text = LocalizationManager.T("Fährenmanager", "Ferry Manager");
                     txtCategorySubtitle.Text = LocalizationManager.T(
-                        "Globale und individuelle Überfahrtspreise sowie Fahrzeiten für Vanilla- und Mod-Verbindungen (def/ferry/connection/*).",
-                        "Global and per-route crossing prices and travel times for Vanilla and Mod connections (def/ferry/connection/*).");
+                        "Globale und individuelle Überfahrtspreise sowie Fahrzeiten für Fähren und Autozüge (z. B. Eurotunnel) aus Vanilla, DLCs und Mods.",
+                        "Global and per-route crossing prices and travel times for ferries and motorail trains (e.g. Eurotunnel) from Vanilla, DLCs and Mods.");
                     break;
             }
 
@@ -446,7 +447,7 @@ namespace ETS2_ModTool
 
             Button openBtn = new Button
             {
-                Content = LocalizationManager.T("⛴️ Fähren- & Zug-Manager öffnen →", "⛴️ Open Ferry & Train Manager →"),
+                Content = LocalizationManager.T("Fährenmanager öffnen →", "Open Ferry Manager →"),
                 Style = (Style)FindResource("AccentButtonStyle"),
                 Padding = new Thickness(12, 5, 12, 5),
                 FontSize = 12
@@ -515,20 +516,36 @@ namespace ETS2_ModTool
             cardsContainer.Children.Clear();
 
             string searchFilter = txtSearch?.Text?.Trim() ?? string.Empty;
-            if (btnToggleAllInfos != null)
-            {
-                bool isFerryOnly = activeCategoryKey == nameof(ModSettings.Ferries) && string.IsNullOrEmpty(searchFilter);
-                btnToggleAllInfos.Visibility = isFerryOnly ? Visibility.Collapsed : Visibility.Visible;
-            }
+            bool isFerryOnly = activeCategoryKey == nameof(ModSettings.Ferries) && string.IsNullOrEmpty(searchFilter);
 
-            // Dedicated view for the Ferry & Train Manager when selected directly without search filter
-            if (activeCategoryKey == nameof(ModSettings.Ferries) && string.IsNullOrEmpty(searchFilter))
+            if (btnToggleAllInfos != null)
+                btnToggleAllInfos.Visibility = isFerryOnly ? Visibility.Collapsed : Visibility.Visible;
+
+            // Dedicated full-height viewport view for the Ferry Manager (no outer ScrollViewer!)
+            if (isFerryOnly)
             {
                 EnsureFerryManagerControl();
                 ferryManagerControl!.BindSettings(currentSettings.Ferries);
-                cardsContainer.Children.Add(ferryManagerControl);
+
+                if (ferryHostContainer != null)
+                {
+                    if (!ferryHostContainer.Children.Contains(ferryManagerControl))
+                    {
+                        ferryHostContainer.Children.Clear();
+                        ferryHostContainer.Children.Add(ferryManagerControl);
+                    }
+                    ferryHostContainer.Visibility = Visibility.Visible;
+                }
+                if (settingsScrollViewer != null)
+                    settingsScrollViewer.Visibility = Visibility.Collapsed;
                 return;
             }
+
+            // Standard scrollable card view for all other categories & global search
+            if (ferryHostContainer != null)
+                ferryHostContainer.Visibility = Visibility.Collapsed;
+            if (settingsScrollViewer != null)
+                settingsScrollViewer.Visibility = Visibility.Visible;
 
             int visibleFieldsCount = 0;
 
